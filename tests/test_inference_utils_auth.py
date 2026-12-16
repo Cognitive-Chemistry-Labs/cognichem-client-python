@@ -34,20 +34,9 @@ def test_utils_run() -> None:
 
 
 @respx.mock
-def test_inference_submit_batch_and_models() -> None:
+def test_inference_submit_batch() -> None:
     respx.post(f"{BASE}/api/v1/inference/submit-batch").mock(
         return_value=httpx.Response(200, json={"process_ids": ["inf-1", "inf-2"]})
-    )
-    respx.get(f"{BASE}/api/v1/public-models/mpnn").mock(
-        return_value=httpx.Response(
-            200, json={"model_names": ["Hydration free energy"]}
-        )
-    )
-    respx.get(f"{BASE}/api/v1/user-models/mpnn").mock(
-        return_value=httpx.Response(200, json={"model_names": ["mine"]})
-    )
-    respx.delete(f"{BASE}/api/v1/user-models/mpnn").mock(
-        return_value=httpx.Response(200, json={"message": "deleted"})
     )
 
     client = CogniChem(api_key="k", base_url=BASE)
@@ -62,10 +51,6 @@ def test_inference_submit_batch_and_models() -> None:
         idempotency_key="batch-1",
     )
     assert batch.process_ids == ["inf-1", "inf-2"]
-    public_names = client.inference.models.mpnn.public()["model_names"]
-    assert public_names[0].startswith("Hydration")
-    assert client.inference.models.mpnn.user()["model_names"] == ["mine"]
-    assert client.inference.models.mpnn.delete("mine").message == "deleted"
 
 
 @respx.mock

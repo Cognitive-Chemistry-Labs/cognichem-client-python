@@ -21,6 +21,11 @@ class ChatSession(BaseModel):
     allow_structure_search : bool
         Whether the Assistant may send SMILES to external databases for
         similarity / substructure search in this thread.
+    auto_summarize : bool
+        Whether each finished plan card in the thread is summarized once,
+        automatically.
+    auto_summarize_since : str or None
+        When ``auto_summarize`` was last switched on.
     """
 
     id: str
@@ -28,6 +33,8 @@ class ChatSession(BaseModel):
     created_at: str
     updated_at: str
     allow_structure_search: bool = False
+    auto_summarize: bool = False
+    auto_summarize_since: str | None = None
 
 
 class ChatSessionList(BaseModel):
@@ -71,6 +78,11 @@ class ChatMessage(BaseModel):
         Linked resources.
     created_at : str
         ISO-8601 timestamp.
+    compute_usage : dict or None
+        Hosted utility / prediction calls the turn made (``inference``,
+        ``utils``, ``calls``).
+    structures : list or None
+        Structure views the Assistant attached to the reply.
     """
 
     id: str
@@ -91,6 +103,8 @@ class ChatMessage(BaseModel):
     job_ids: list[str] | None = None
     workflow_run_ids: list[str] | None = None
     created_at: str
+    compute_usage: dict[str, Any] | None = None
+    structures: list[Any] | None = None
 
 
 class ChatMessageList(BaseModel):
@@ -122,6 +136,8 @@ class ChatEstimate(BaseModel):
         Completion token ceiling.
     hold_usd : float
         USD the turn would hold.
+    cached_prompt_tokens : int
+        Part of ``prompt_tokens`` priced at the cache rate.
     """
 
     model_id: str
@@ -130,6 +146,7 @@ class ChatEstimate(BaseModel):
     prompt_tokens: int
     max_completion_tokens: int
     hold_usd: float
+    cached_prompt_tokens: int = 0
 
 
 class ChatSpendCap(BaseModel):
@@ -147,6 +164,13 @@ class ChatSpendCap(BaseModel):
         How much one Continue raises the cap.
     raised : bool
         Continue only: whether this request raised the cap.
+    choices_usd : list of float
+        Caps the user may set for the thread now, ascending.
+    compute_charged_usd : float or None
+        Compute billed for the thread's jobs and runs (``GET`` only; not
+        counted against ``cap_usd``).
+    compute_reserved_usd : float or None
+        Compute still held for the thread's runs in flight (``GET`` only).
     """
 
     spent_usd: float
@@ -154,6 +178,9 @@ class ChatSpendCap(BaseModel):
     cap_usd: float
     step_usd: float
     raised: bool = False
+    choices_usd: list[float] = Field(default_factory=list)
+    compute_charged_usd: float | None = None
+    compute_reserved_usd: float | None = None
 
 
 class ChatCitation(BaseModel):
@@ -165,10 +192,14 @@ class ChatCitation(BaseModel):
         Link title.
     url : str
         Public URL.
+    kind : str or None
+        ``machine_read`` or ``chembl_licence`` for notices about the plan's
+        inputs; ``None`` for an ordinary source.
     """
 
     title: str | None = None
     url: str
+    kind: str | None = None
 
 
 class ChatRunProposal(BaseModel):
@@ -211,6 +242,25 @@ class ChatRunProposal(BaseModel):
         Previews of what would run.
     workflow_spec : dict or None
         Frozen WorkflowSpec (``include_spec=True`` only).
+    decided_at : str or None
+        When the proposal was approved or dismissed.
+    payload, workflow_params : dict or None
+        Frozen job payload / workflow launch params (``include_payload``).
+    evidence : list of dict
+        Measured-accuracy records the plan relied on.
+    feedback : dict or None
+        The owner's rating or dismissal reason, if given.
+    revised_from : dict or None
+        Set on a card made with Refresh or Edit on an earlier card.
+    typical : dict or None
+        Typical cost range from past runs, when recorded.
+    structures : list or None
+        Structure views attached to the card.
+    machine_read_inputs, chembl_inputs, assistant_edit_inputs : bool
+        Notices about the plan's inputs (read from an image, ChEMBL data
+        under CC BY-SA 3.0, or edited by the Assistant and not confirmed).
+    auto_summary_claimed : bool
+        Whether the card's one automatic summary has been claimed.
     """
 
     id: str
@@ -239,6 +289,18 @@ class ChatRunProposal(BaseModel):
     params_preview: dict[str, Any] | None = None
     spec_outline: dict[str, Any] | None = None
     workflow_spec: dict[str, Any] | None = None
+    decided_at: str | None = None
+    payload: dict[str, Any] | None = None
+    workflow_params: dict[str, Any] | None = None
+    evidence: list[dict[str, Any]] = Field(default_factory=list)
+    feedback: dict[str, Any] | None = None
+    revised_from: dict[str, Any] | None = None
+    typical: dict[str, Any] | None = None
+    structures: list[Any] | None = None
+    machine_read_inputs: bool = False
+    chembl_inputs: bool = False
+    assistant_edit_inputs: bool = False
+    auto_summary_claimed: bool = False
 
 
 class ChatRunProposalList(BaseModel):
@@ -293,3 +355,230 @@ class ChatTurnResult(BaseModel):
     proposals: list[dict[str, Any]] = Field(default_factory=list)
     done: dict[str, Any] | None = None
     error: str | None = None
+
+
+class ChatBranch(BaseModel):
+    """A thread forked from this one.
+
+    Attributes
+    ----------
+    id : str
+        Thread id.
+    title : str or None
+        Thread title.
+    created_at : str
+        When the fork was made.
+    forked_at : str or None
+        Time of the reply it was forked at.
+    """
+
+    id: str
+    title: str | None = None
+    created_at: str
+    forked_at: str | None = None
+
+
+class ChatForkParent(BaseModel):
+    """The thread this one was forked from.
+
+    Attributes
+    ----------
+    id : str
+        Thread id.
+    title : str or None
+        Thread title.
+    """
+
+    id: str
+    title: str | None = None
+
+
+class ChatSessionLineage(BaseModel):
+    """Where a thread was forked from, and the threads forked from it.
+
+    Attributes
+    ----------
+    forked_from : ChatForkParent or None
+        Parent thread; ``None`` for an ordinary thread or once the parent is
+        deleted.
+    forked_at : str or None
+        Time of the reply this thread was forked at.
+    branches : list of ChatBranch
+        Threads forked from this one, oldest first.
+    """
+
+    forked_from: ChatForkParent | None = None
+    forked_at: str | None = None
+    branches: list[ChatBranch] = Field(default_factory=list)
+
+
+class ChatBriefItem(BaseModel):
+    """One line of a Campaign Brief.
+
+    Attributes
+    ----------
+    id : str
+        Line id (send it back to keep the line on save).
+    text : str
+        The line.
+    source : str
+        Who wrote it (e.g. ``user`` or ``assistant``).
+    at : str or None
+        When it was written.
+    """
+
+    id: str
+    text: str
+    source: str
+    at: str | None = None
+
+
+class ChatBriefSuggestion(BaseModel):
+    """A line the Assistant suggested, waiting on the user.
+
+    Attributes
+    ----------
+    id : str
+        Suggestion id for accept / dismiss.
+    section : str
+        Brief section it would join (``objective``, ``targets``, …).
+    text : str
+        The suggested line.
+    reason : str or None
+        Why the Assistant suggested it.
+    turn_id : str or None
+        Turn that made the suggestion.
+    at : str or None
+        When it was suggested.
+    """
+
+    id: str
+    section: str
+    text: str
+    reason: str | None = None
+    turn_id: str | None = None
+    at: str | None = None
+
+
+class ChatBrief(BaseModel):
+    """A thread's Campaign Brief.
+
+    Attributes
+    ----------
+    version : int
+        Changes whenever the content does; send it back on save (0 for a
+        brief never saved).
+    objective, budget : ChatBriefItem or None
+        Single-line sections.
+    targets, cutoffs, decisions : list of ChatBriefItem
+        Multi-line sections (``decisions`` oldest first).
+    suggestions : list of ChatBriefSuggestion
+        Assistant suggestions waiting on the user.
+    note_chars, max_note_chars : int
+        Length of the Assistant's note for the brief, and its cap.
+    """
+
+    version: int
+    objective: ChatBriefItem | None = None
+    budget: ChatBriefItem | None = None
+    targets: list[ChatBriefItem] = Field(default_factory=list)
+    cutoffs: list[ChatBriefItem] = Field(default_factory=list)
+    decisions: list[ChatBriefItem] = Field(default_factory=list)
+    suggestions: list[ChatBriefSuggestion] = Field(default_factory=list)
+    note_chars: int
+    max_note_chars: int
+
+
+class ChatLedgerCandidate(BaseModel):
+    """One molecule in a thread's candidate ledger.
+
+    Attributes
+    ----------
+    id : str
+        Candidate id.
+    smiles : str
+        Canonical SMILES.
+    cycle : int
+        Design cycle.
+    status : str
+        ``proposed``, ``tested``, ``advancing``, or ``rejected``.
+    metrics : dict
+        Scores from finished runs, by metric key.
+    runs : int
+        How many runs gave it scores.
+    note : str or None
+        Free-text note.
+    edited_by : str
+        Who last changed it (``system``, ``assistant``, or ``user``).
+    updated_at : str
+        Last change.
+    """
+
+    id: str
+    smiles: str
+    cycle: int
+    status: str
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    runs: int
+    note: str | None = None
+    edited_by: str
+    updated_at: str
+
+
+class ChatLedger(BaseModel):
+    """A page of a thread's candidate ledger.
+
+    Attributes
+    ----------
+    items : list of ChatLedgerCandidate
+        Candidates on this page.
+    total : int
+        Candidates matching the filters.
+    ledger_total : int
+        Candidates in the whole ledger.
+    counts : dict
+        Candidates by status, whole ledger.
+    cycles : list of int
+        Cycles present in the ledger.
+    directions : dict
+        Which way is better for each score with a known direction.
+    limit, offset : int
+        Page window.
+    """
+
+    items: list[ChatLedgerCandidate] = Field(default_factory=list)
+    total: int
+    ledger_total: int
+    counts: dict[str, Any] = Field(default_factory=dict)
+    cycles: list[int] = Field(default_factory=list)
+    directions: dict[str, Any] = Field(default_factory=dict)
+    limit: int
+    offset: int
+
+
+class ChatLedgerSyncResult(BaseModel):
+    """Outcome of reading a thread's finished runs into its ledger.
+
+    Attributes
+    ----------
+    runs : int
+        Finished runs read this call.
+    added, updated : int
+        Candidates added and updated.
+    remaining : int
+        Finished runs still to read; call again.
+    failed : int
+        Runs whose result could not be read now (retried next call).
+    skipped : int
+        Molecules left out because the ledger is full.
+    unreadable : int
+        Records with no structure RDKit can read.
+    """
+
+    runs: int
+    added: int
+    updated: int
+    remaining: int
+    failed: int
+    skipped: int
+    unreadable: int

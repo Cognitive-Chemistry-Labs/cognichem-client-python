@@ -15,6 +15,19 @@ from cognichem_client.types import (
 )
 
 
+class _Unset:
+    """Type of :data:`UNSET`, the "leave this limit as is" default."""
+
+    def __repr__(self) -> str:
+        """Return ``UNSET``."""
+        return "UNSET"
+
+
+#: Default for limits in :meth:`ApiKeysResource.update`: leave the limit as
+#: is. Pass ``None`` instead to clear a limit.
+UNSET = _Unset()
+
+
 def _create_body(
     name: str,
     *,
@@ -22,6 +35,8 @@ def _create_body(
     expires_at: datetime | str | None,
     spend_ceiling_usd: float | None,
     allow_structure_search: bool,
+    inference_monthly_cap: int | None = None,
+    utils_monthly_cap: int | None = None,
 ) -> dict[str, Any]:
     """Build the ``POST /auth/api-keys`` body, omitting unset options.
 
@@ -37,6 +52,8 @@ def _create_body(
         Per-key USD cap.
     allow_structure_search : bool
         ChEMBL structure-search opt-in.
+    inference_monthly_cap, utils_monthly_cap : int or None
+        Per-key monthly count caps.
 
     Returns
     -------
@@ -54,11 +71,20 @@ def _create_body(
         body["spend_ceiling_usd"] = spend_ceiling_usd
     if allow_structure_search:
         body["allow_structure_search"] = True
+    if inference_monthly_cap is not None:
+        body["inference_monthly_cap"] = inference_monthly_cap
+    if utils_monthly_cap is not None:
+        body["utils_monthly_cap"] = utils_monthly_cap
     return body
 
 
 def _update_body(
-    name: str | None, allow_structure_search: bool | None
+    name: str | None,
+    allow_structure_search: bool | None,
+    *,
+    spend_ceiling_usd: float | None | _Unset = UNSET,
+    inference_monthly_cap: int | None | _Unset = UNSET,
+    utils_monthly_cap: int | None | _Unset = UNSET,
 ) -> dict[str, Any]:
     """Build the ``PATCH /auth/api-keys/{key_id}`` body.
 
@@ -68,6 +94,8 @@ def _update_body(
         New display name.
     allow_structure_search : bool or None
         New structure-search opt-in.
+    spend_ceiling_usd, inference_monthly_cap, utils_monthly_cap : optional
+        New limits; ``None`` clears one, :data:`UNSET` leaves it as is.
 
     Returns
     -------
@@ -77,15 +105,21 @@ def _update_body(
     Raises
     ------
     ValueError
-        If neither field is given.
+        If no field is given.
     """
     body: dict[str, Any] = {}
     if name is not None:
         body["name"] = name
     if allow_structure_search is not None:
         body["allow_structure_search"] = allow_structure_search
+    limits = {
+        "spend_ceiling_usd": spend_ceiling_usd,
+        "inference_monthly_cap": inference_monthly_cap,
+        "utils_monthly_cap": utils_monthly_cap,
+    }
+    body.update({k: v for k, v in limits.items() if not isinstance(v, _Unset)})
     if not body:
-        raise ValueError("Provide name and/or allow_structure_search")
+        raise ValueError("Provide at least one field to change")
     return body
 
 
@@ -129,6 +163,8 @@ class ApiKeysResource:
         expires_at: datetime | str | None = None,
         spend_ceiling_usd: float | None = None,
         allow_structure_search: bool = False,
+        inference_monthly_cap: int | None = None,
+        utils_monthly_cap: int | None = None,
     ) -> ApiKeyCreatedResponse:
         """Create a named API key.
 
@@ -146,6 +182,12 @@ class ApiKeysResource:
         allow_structure_search : bool, optional
             Let this key send SMILES to ChEMBL similarity / substructure
             search via ``/lookup/chembl`` (off by default).
+        inference_monthly_cap : int or None, optional
+            Most predictions (molecules predicted) this key may start per UTC
+            month (``None`` means no per-key cap).
+        utils_monthly_cap : int or None, optional
+            Most utility calls this key may start per UTC month (``None``
+            means no per-key cap; the plan allowance still applies).
 
         Returns
         -------
@@ -161,6 +203,8 @@ class ApiKeysResource:
                 expires_at=expires_at,
                 spend_ceiling_usd=spend_ceiling_usd,
                 allow_structure_search=allow_structure_search,
+                inference_monthly_cap=inference_monthly_cap,
+                utils_monthly_cap=utils_monthly_cap,
             ),
             prefer_bearer=True,
         )
@@ -192,8 +236,11 @@ class ApiKeysResource:
         *,
         name: str | None = None,
         allow_structure_search: bool | None = None,
+        spend_ceiling_usd: float | None | _Unset = UNSET,
+        inference_monthly_cap: int | None | _Unset = UNSET,
+        utils_monthly_cap: int | None | _Unset = UNSET,
     ) -> ApiKeyListItem:
-        """Rename an API key and/or change its structure-search opt-in.
+        """Rename an API key, or change its structure-search opt-in or limits.
 
         Parameters
         ----------
@@ -204,6 +251,14 @@ class ApiKeysResource:
         allow_structure_search : bool or None, optional
             Let the key send SMILES to ChEMBL similarity / substructure
             search.
+        spend_ceiling_usd : float or None, optional
+            New per-key USD spend cap; ``None`` clears it. Omit to leave it.
+        inference_monthly_cap : int or None, optional
+            New monthly prediction cap; ``None`` clears it. Omit to leave it.
+        utils_monthly_cap : int or None, optional
+            New monthly utility-call cap; ``None`` clears it. Omit to leave
+            it. Lowering it below this month's use refuses later calls until
+            the month ends.
 
         Returns
         -------
@@ -213,12 +268,18 @@ class ApiKeysResource:
         Raises
         ------
         ValueError
-            If neither ``name`` nor ``allow_structure_search`` is given.
+            If no field is given.
         """
         data = self._http.request(
             "PATCH",
             ROUTES["auth_api_keys_item"].format(key_id=key_id),
-            json=_update_body(name, allow_structure_search),
+            json=_update_body(
+                name,
+                allow_structure_search,
+                spend_ceiling_usd=spend_ceiling_usd,
+                inference_monthly_cap=inference_monthly_cap,
+                utils_monthly_cap=utils_monthly_cap,
+            ),
             prefer_bearer=True,
         )
         return ApiKeyListItem.model_validate(data)
@@ -322,6 +383,8 @@ class AsyncApiKeysResource:
         expires_at: datetime | str | None = None,
         spend_ceiling_usd: float | None = None,
         allow_structure_search: bool = False,
+        inference_monthly_cap: int | None = None,
+        utils_monthly_cap: int | None = None,
     ) -> ApiKeyCreatedResponse:
         """Create a named API key.
 
@@ -339,6 +402,12 @@ class AsyncApiKeysResource:
         allow_structure_search : bool, optional
             Let this key send SMILES to ChEMBL similarity / substructure
             search via ``/lookup/chembl`` (off by default).
+        inference_monthly_cap : int or None, optional
+            Most predictions (molecules predicted) this key may start per UTC
+            month (``None`` means no per-key cap).
+        utils_monthly_cap : int or None, optional
+            Most utility calls this key may start per UTC month (``None``
+            means no per-key cap; the plan allowance still applies).
 
         Returns
         -------
@@ -354,6 +423,8 @@ class AsyncApiKeysResource:
                 expires_at=expires_at,
                 spend_ceiling_usd=spend_ceiling_usd,
                 allow_structure_search=allow_structure_search,
+                inference_monthly_cap=inference_monthly_cap,
+                utils_monthly_cap=utils_monthly_cap,
             ),
             prefer_bearer=True,
         )
@@ -385,8 +456,11 @@ class AsyncApiKeysResource:
         *,
         name: str | None = None,
         allow_structure_search: bool | None = None,
+        spend_ceiling_usd: float | None | _Unset = UNSET,
+        inference_monthly_cap: int | None | _Unset = UNSET,
+        utils_monthly_cap: int | None | _Unset = UNSET,
     ) -> ApiKeyListItem:
-        """Rename an API key and/or change its structure-search opt-in.
+        """Rename an API key, or change its structure-search opt-in or limits.
 
         Parameters
         ----------
@@ -397,6 +471,14 @@ class AsyncApiKeysResource:
         allow_structure_search : bool or None, optional
             Let the key send SMILES to ChEMBL similarity / substructure
             search.
+        spend_ceiling_usd : float or None, optional
+            New per-key USD spend cap; ``None`` clears it. Omit to leave it.
+        inference_monthly_cap : int or None, optional
+            New monthly prediction cap; ``None`` clears it. Omit to leave it.
+        utils_monthly_cap : int or None, optional
+            New monthly utility-call cap; ``None`` clears it. Omit to leave
+            it. Lowering it below this month's use refuses later calls until
+            the month ends.
 
         Returns
         -------
@@ -406,12 +488,18 @@ class AsyncApiKeysResource:
         Raises
         ------
         ValueError
-            If neither ``name`` nor ``allow_structure_search`` is given.
+            If no field is given.
         """
         data = await self._http.request(
             "PATCH",
             ROUTES["auth_api_keys_item"].format(key_id=key_id),
-            json=_update_body(name, allow_structure_search),
+            json=_update_body(
+                name,
+                allow_structure_search,
+                spend_ceiling_usd=spend_ceiling_usd,
+                inference_monthly_cap=inference_monthly_cap,
+                utils_monthly_cap=utils_monthly_cap,
+            ),
             prefer_bearer=True,
         )
         return ApiKeyListItem.model_validate(data)

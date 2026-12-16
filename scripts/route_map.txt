@@ -22,7 +22,9 @@ artifacts_usage /api/v1/artifacts/usage
 artifacts_get /api/v1/artifacts/{artifact_id}
 artifacts_download /api/v1/artifacts/{artifact_id}/download
 artifacts_download_record /api/v1/artifacts/{artifact_id}/download
+artifacts_download_link /api/v1/artifacts/{artifact_id}/download-link
 artifacts_delete /api/v1/artifacts/{artifact_id}
+artifacts_pin /api/v1/artifacts/{artifact_id}/pin
 workflows_validate /api/v1/workflows/validate
 workflows_estimate /api/v1/workflows/estimate
 workflows_definitions_create /api/v1/workflows/definitions
@@ -45,6 +47,9 @@ inference_status /api/v1/inference/status
 inference_result /api/v1/inference/result
 inference_delete /api/v1/inference/delete
 inference_cancel /api/v1/inference/cancel
+user_models /api/v1/user-models
+user_model /api/v1/user-models/{model_id}
+public_models /api/v1/public-models
 mpnn_user_models /api/v1/user-models/mpnn
 mpnn_public_models /api/v1/public-models/mpnn
 utils_submit /api/v1/utils/submit
@@ -59,6 +64,7 @@ chat_sessions /api/v1/chat/sessions
 chat_session /api/v1/chat/sessions/{session_id}
 chat_messages /api/v1/chat/sessions/{session_id}/messages
 chat_estimate /api/v1/chat/sessions/{session_id}/estimate
+chat_estimate_new_thread /api/v1/chat/estimate
 chat_turns /api/v1/chat/sessions/{session_id}/turns
 chat_turn_stop /api/v1/chat/sessions/{session_id}/turns/{turn_id}/stop
 chat_spend_cap /api/v1/chat/sessions/{session_id}/spend-cap
@@ -67,3 +73,4 @@ chat_proposals /api/v1/chat/sessions/{session_id}/proposals
 chat_proposal /api/v1/chat/sessions/{session_id}/proposals/{proposal_id}
 chat_proposal_approve /api/v1/chat/sessions/{session_id}/proposals/{proposal_id}/approve
 chat_proposal_reject /api/v1/chat/sessions/{session_id}/proposals/{proposal_id}/reject
+chat_proposal_auto_summary /api/v1/chat/sessions/{session_id}/proposals/{proposal_id}/auto-summary

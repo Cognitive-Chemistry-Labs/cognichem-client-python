@@ -31,6 +31,12 @@ class CogniChemError(Exception):
     retryability : str or None, optional
         Server retry class: ``validation``, ``auth``, ``quota``, ``conflict``,
         ``upstream``, ``timeout``, or ``terminal``.
+    hint : str or None, optional
+        What to do next (on every 401, and on a run the wallet can't cover).
+    help_url : str or None, optional
+        Where a person does what ``hint`` says.
+    shortfall_usd : float or None, optional
+        How much more the wallet needs to start the job or run, in USD.
 
     Attributes
     ----------
@@ -56,6 +62,12 @@ class CogniChemError(Exception):
         ``estimate-changed``) live here.
     retryability : str or None
         Server retry class, if any.
+    hint : str or None
+        What to do next, if the API said.
+    help_url : str or None
+        Where to do it, if the API said.
+    shortfall_usd : float or None
+        Wallet shortfall in USD, on an underfunded job or run.
     """
 
     def __init__(
@@ -71,6 +83,9 @@ class CogniChemError(Exception):
         code: str = "unknown",
         body: Any = None,
         retryability: str | None = None,
+        hint: str | None = None,
+        help_url: str | None = None,
+        shortfall_usd: float | None = None,
     ) -> None:
         """Store problem-detail fields on the exception instance.
 
@@ -96,6 +111,12 @@ class CogniChemError(Exception):
             Raw parsed response body.
         retryability : str or None, optional
             Server retry class.
+        hint : str or None, optional
+            What to do next.
+        help_url : str or None, optional
+            Where to do it.
+        shortfall_usd : float or None, optional
+            Wallet shortfall in USD.
         """
         super().__init__(message)
         self.message = message
@@ -108,6 +129,9 @@ class CogniChemError(Exception):
         self.code = code
         self.body = body
         self.retryability = retryability
+        self.hint = hint
+        self.help_url = help_url
+        self.shortfall_usd = shortfall_usd
 
 
 class BadRequestError(CogniChemError):
@@ -408,6 +432,15 @@ def raise_for_problem(
         body.get("retryability") if isinstance(body.get("retryability"), str) else None
     )
     errors = body.get("errors") if isinstance(body.get("errors"), list) else None
+    hint = body.get("hint") if isinstance(body.get("hint"), str) else None
+    help_url = body.get("help_url") if isinstance(body.get("help_url"), str) else None
+    raw_shortfall = body.get("shortfall_usd")
+    shortfall_usd = (
+        float(raw_shortfall)
+        if isinstance(raw_shortfall, (int, float))
+        and not isinstance(raw_shortfall, bool)
+        else None
+    )
     if status == 422 and errors is None and isinstance(body.get("detail"), list):
         errors = body["detail"]
 
@@ -423,4 +456,7 @@ def raise_for_problem(
         code=code,
         body=body,
         retryability=retryability,
+        hint=hint,
+        help_url=help_url,
+        shortfall_usd=shortfall_usd,
     )

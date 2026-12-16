@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.0 — 2026-12-16
+
+Catches up with `/api/v1` as of 2026-12-16: the client now calls every current operation in the OpenAPI spec (137) and none of the 4 deprecated ones. Additive, except where noted under **Changed**.
+
+### Fixed (upgrade before the old routes are removed)
+
+- `auth.refresh` now sends the refresh token in a JSON body (`POST /auth/refresh`). It used the deprecated `GET /auth/refresh?refresh_token=…`, which puts the token in URLs and logs and stops working after 1 Jan 2027.
+- `inference.models.mpnn.public()`, `.user()` and `.delete()` now call `/public-models` and `/user-models` instead of the MPNN-only aliases that stop working after 15 Jan 2027. They return the same dict shapes and emit a `DeprecationWarning`; use `client.models`.
+
+### Added
+
+- **Saved models** (`client.models`): `list(model_type=, include_failed=)` with your quota, `get`, `update` (name, description, tags), `delete`, and `publish` (administrators; dry run by default). `client.models.public`: `list(model_type=)`, `get` (model card and statistics), `retire` (administrators). Works for every model family.
+- **Structure drawings and properties** (`client.molecules`): `depict`, `depict_reactions`, `depict_explanation` (atom values on a structure, e.g. MPNN atom contributions), and `describe` (formula, masses, cLogP, TPSA, QED, Lipinski / Veber, PAINS / Brenk, stereo, InChIKey, MS adducts).
+- **Jobs**: `digest(process_id)`, the free result summary (headline values, top records, the job's verdict, measured-accuracy evidence).
+- **Artifacts**: `list(q=, source=, sort=)`; `files` (list a zip's contents) and `download(path=)` (read one file); `download_link` for large zips; `pin` / `unpin`; `impact`; `delete_many`. `artifacts.upload_links`: `create`, `status`, `info`, and `upload` (sends only the link's token, never your key).
+- **Lookups**: `crystals` (COD, OQMD, Alexandria), `literature` (Europe PMC, OpenAlex, Crossref DOIs), `alphafold`; `chembl(include_non_pchembl=, standard_type=)`; `uniprot(reviewed_only=)` and the `sequence` operation.
+- **Workflows**: `templates(family=)` and `template_index(family=)`.
+- **Auth**: `legal()` and `accept_legal(terms_version=, privacy_version=)` for JWT sessions (API-key requests are never gated).
+- **API keys**: `create(inference_monthly_cap=, utils_monthly_cap=)`; `update(spend_ceiling_usd=, inference_monthly_cap=, utils_monthly_cap=)`, where `None` clears a limit and omitting it leaves it.
+- **Assistant chat**: `estimate_new` (first turn of a new thread), `set_spend_cap`, `send` / `stream(regenerate=)`; `sessions.update(auto_summarize=)`, `sessions.fork`, `sessions.lineage`; `proposals.list` / `get(include_payload=)`, `proposals.revise`, `proposals.feedback`, `proposals.claim_auto_summary` / `release_auto_summary`; Campaign Brief (`chat.brief`: `get`, `save`, `accept_suggestion`, `dismiss_suggestion`) and candidate ledger (`chat.ledger`: `list`, `sync`, `update`).
+- **Errors**: `hint`, `help_url`, and `shortfall_usd` attributes from the API's problem details.
+- **Response fields** the API added since 1.1: typical cost ranges (`typical`) and `billing_units` on estimates; artifact `name`, `pinned_at`, `ports`, producer fields, list `total`, and usage `by_source` / `ttl_days` / `limits`; API key `kind`, `oauth_client_id`, and monthly caps / usage; template `title` / `family`; chat session, message, proposal, spend-cap, and citation fields.
+
+### Changed
+
+- `JOB_TYPES` / `JobType` now list the catalog's 111 submittable job types (was 45). `rfantibody-finetune` is removed: the API retired it.
+- `MODEL_TYPES` / `ModelType` now list all 7 model families (was `mpnn` only).
+- `scripts/sync_routes.py` parses the backend `ROUTE_MAP` with the AST (multi-line entries were cut short) and also checks every OpenAPI operation, method and path, against `scripts/openapi_operations.txt`, failing on any the client does not call or any deprecated one it still calls.
+
 ## 1.1.0 — 2026-09-28
 
 Full coverage of the current `/api/v1` (Agent platform epic, cognichem#458; covers the Python-client follow-up cognichem#269). Additive: existing 1.0 calls keep working.

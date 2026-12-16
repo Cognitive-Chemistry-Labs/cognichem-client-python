@@ -9,8 +9,8 @@ from cognichem_client import CogniChem
 
 def main() -> None:
     client = CogniChem(api_key=os.environ["COGNICHEM_API_KEY"])
-    models = client.inference.models.mpnn.public()
-    print("Public MPNN models:", models)
+    for model in client.models.public.list(model_type="mpnn").models:
+        print(model.model_id, model.name, model.unit)
 
     result = client.inference.run(
         "mpnn",

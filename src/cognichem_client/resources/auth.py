@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from cognichem_client._http import AsyncHttpClient, HttpClient
 from cognichem_client.constants import ROUTES
-from cognichem_client.types import AuthCheckResponse, MessageResponse, TokenResponse
+from cognichem_client.types import (
+    AuthCheckResponse,
+    LegalAcceptanceStatus,
+    MessageResponse,
+    TokenResponse,
+)
 
 
 class AuthResource:
@@ -73,6 +78,8 @@ class AuthResource:
     def refresh(self, refresh_token: str, *, store_token: bool = True) -> TokenResponse:
         """Exchange a refresh token for a new access token.
 
+        Sends the token in a JSON body (``POST /auth/refresh``), not the URL.
+
         Parameters
         ----------
         refresh_token : str
@@ -86,9 +93,9 @@ class AuthResource:
             New token pair.
         """
         data = self._http.request(
-            "GET",
+            "POST",
             ROUTES["auth_refresh"],
-            params={"refresh_token": refresh_token},
+            json={"refresh_token": refresh_token},
         )
         tokens = TokenResponse.model_validate(data)
         if store_token:
@@ -109,6 +116,50 @@ class AuthResource:
             prefer_bearer=True,
         )
         return MessageResponse.model_validate(data)
+
+    def legal(self) -> LegalAcceptanceStatus:
+        """Return the current Terms / privacy versions and what is missing.
+
+        When acceptance is enforced, signed-in (JWT) requests from a user who
+        has not accepted the current versions fail with 403
+        ``terms-not-accepted``; API-key requests are never gated.
+
+        Returns
+        -------
+        LegalAcceptanceStatus
+            Current versions, the ones not yet accepted, and whether the
+            check is enforced.
+        """
+        data = self._http.request("GET", ROUTES["auth_legal"], prefer_bearer=True)
+        return LegalAcceptanceStatus.model_validate(data)
+
+    def accept_legal(
+        self, *, terms_version: str, privacy_version: str
+    ) -> LegalAcceptanceStatus:
+        """Record that the signed-in user accepts the versions they were shown.
+
+        The versions must be the current ones (see :meth:`legal`). Accepting
+        again is a no-op. JWT only.
+
+        Parameters
+        ----------
+        terms_version : str
+            Version of the Terms of Service shown.
+        privacy_version : str
+            Version of the privacy policy shown.
+
+        Returns
+        -------
+        LegalAcceptanceStatus
+            Status after accepting.
+        """
+        data = self._http.request(
+            "POST",
+            ROUTES["auth_legal_accept"],
+            json={"terms_version": terms_version, "privacy_version": privacy_version},
+            prefer_bearer=True,
+        )
+        return LegalAcceptanceStatus.model_validate(data)
 
 
 class AsyncAuthResource:
@@ -176,6 +227,8 @@ class AsyncAuthResource:
     ) -> TokenResponse:
         """Exchange a refresh token for a new access token.
 
+        Sends the token in a JSON body (``POST /auth/refresh``), not the URL.
+
         Parameters
         ----------
         refresh_token : str
@@ -189,9 +242,9 @@ class AsyncAuthResource:
             New token pair.
         """
         data = await self._http.request(
-            "GET",
+            "POST",
             ROUTES["auth_refresh"],
-            params={"refresh_token": refresh_token},
+            json={"refresh_token": refresh_token},
         )
         tokens = TokenResponse.model_validate(data)
         if store_token:
@@ -212,3 +265,47 @@ class AsyncAuthResource:
             prefer_bearer=True,
         )
         return MessageResponse.model_validate(data)
+
+    async def legal(self) -> LegalAcceptanceStatus:
+        """Return the current Terms / privacy versions and what is missing.
+
+        When acceptance is enforced, signed-in (JWT) requests from a user who
+        has not accepted the current versions fail with 403
+        ``terms-not-accepted``; API-key requests are never gated.
+
+        Returns
+        -------
+        LegalAcceptanceStatus
+            Current versions, the ones not yet accepted, and whether the
+            check is enforced.
+        """
+        data = await self._http.request("GET", ROUTES["auth_legal"], prefer_bearer=True)
+        return LegalAcceptanceStatus.model_validate(data)
+
+    async def accept_legal(
+        self, *, terms_version: str, privacy_version: str
+    ) -> LegalAcceptanceStatus:
+        """Record that the signed-in user accepts the versions they were shown.
+
+        The versions must be the current ones (see :meth:`legal`). Accepting
+        again is a no-op. JWT only.
+
+        Parameters
+        ----------
+        terms_version : str
+            Version of the Terms of Service shown.
+        privacy_version : str
+            Version of the privacy policy shown.
+
+        Returns
+        -------
+        LegalAcceptanceStatus
+            Status after accepting.
+        """
+        data = await self._http.request(
+            "POST",
+            ROUTES["auth_legal_accept"],
+            json={"terms_version": terms_version, "privacy_version": privacy_version},
+            prefer_bearer=True,
+        )
+        return LegalAcceptanceStatus.model_validate(data)

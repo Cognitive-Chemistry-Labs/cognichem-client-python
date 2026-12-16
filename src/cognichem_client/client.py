@@ -14,6 +14,8 @@ from cognichem_client.resources.events import EventsResource
 from cognichem_client.resources.inference import InferenceResource
 from cognichem_client.resources.jobs import JobsResource
 from cognichem_client.resources.lookup import LookupResource
+from cognichem_client.resources.models import ModelsResource
+from cognichem_client.resources.molecules import MoleculesResource
 from cognichem_client.resources.reference import ReferenceResource
 from cognichem_client.resources.usage import UsageResource
 from cognichem_client.resources.utils import UtilsResource
@@ -47,7 +49,7 @@ class CogniChem:
     jobs : JobsResource
         Long-running job submit/poll/result endpoints.
     inference : InferenceResource
-        Inference submit/poll/result and nested MPNN model routes.
+        Inference submit/poll/result (model metadata lives on ``models``).
     utils : UtilsResource
         Short-running utility endpoints.
     usage : UsageResource
@@ -63,7 +65,11 @@ class CogniChem:
         Wallet balance.
     lookup : LookupResource
         Science database lookups (PubChem, ChEMBL, Open Targets, UniProt,
-        RCSB PDB).
+        RCSB PDB, crystal databases, literature, AlphaFold DB).
+    models : ModelsResource
+        Saved user models of every family, plus ``models.public``.
+    molecules : MoleculesResource
+        Structure drawings (SVG) and computed molecular properties.
     reference : ReferenceResource
         Reference-KG literature search.
     chat : ChatResource
@@ -108,6 +114,8 @@ class CogniChem:
         self.events = EventsResource(self._http)
         self.wallet = WalletResource(self._http)
         self.lookup = LookupResource(self._http)
+        self.models = ModelsResource(self._http)
+        self.molecules = MoleculesResource(self._http)
         self.reference = ReferenceResource(self._http)
         self.chat = ChatResource(self._http)
 
