@@ -60,10 +60,13 @@ class WorkflowStepCost(BaseModel):
         Step identifier.
     cost : float
         Soft-hold USD for the step.
+    typical : dict or None
+        Typical cost range for the step from past runs, when recorded.
     """
 
     step_id: str
     cost: float
+    typical: dict[str, Any] | None = None
 
 
 class WorkflowEstimate(BaseModel):
@@ -84,6 +87,8 @@ class WorkflowEstimate(BaseModel):
         Coarse concurrency advisories (not dollars, not an ETA).
     warnings : list of Diagnostic
         Estimate warnings (e.g. ``storage_quota_soft``).
+    typical : dict or None
+        Typical cost range for the run from past runs, when recorded.
     """
 
     total: float
@@ -92,6 +97,7 @@ class WorkflowEstimate(BaseModel):
     assumptions: list[dict[str, Any]] = Field(default_factory=list)
     timing_assumptions: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[Diagnostic] = Field(default_factory=list)
+    typical: dict[str, Any] | None = None
 
 
 class WorkflowTemplateStep(BaseModel):
@@ -132,6 +138,10 @@ class WorkflowTemplateSummary(BaseModel):
         Step outline.
     params : list of str
         Runtime params the template declares.
+    title : str
+        The problem the template solves.
+    family : str
+        Problem family id (filter with ``family=``).
     """
 
     id: str
@@ -140,6 +150,8 @@ class WorkflowTemplateSummary(BaseModel):
     complexity: str
     steps: list[WorkflowTemplateStep] = Field(default_factory=list)
     params: list[str] = Field(default_factory=list)
+    title: str = ""
+    family: str = ""
 
 
 class WorkflowTemplate(BaseModel):
@@ -157,6 +169,10 @@ class WorkflowTemplate(BaseModel):
         Template complexity.
     spec : dict
         WorkflowSpec to validate, estimate, or run.
+    title : str
+        The problem the template solves.
+    family : str
+        Problem family id (filter with ``family=``).
     """
 
     id: str
@@ -164,6 +180,8 @@ class WorkflowTemplate(BaseModel):
     summary: str
     complexity: str
     spec: dict[str, Any]
+    title: str = ""
+    family: str = ""
 
 
 class WorkflowNodePorts(BaseModel):
@@ -555,3 +573,24 @@ class WorkflowDefinitionVersion(BaseModel):
     graph_layout: dict[str, Any] | None = None
     created_at: str | None = None
     created_by_user_id: str | None = None
+
+
+class WorkflowTemplateIndexEntry(BaseModel):
+    """One curated template as a short line.
+
+    Attributes
+    ----------
+    id : str
+        Template id for :meth:`WorkflowsResource.template`.
+    title : str
+        The problem the template solves.
+    family : str
+        Problem family id.
+    job_types : list of str
+        Each step's job type in order (or ``filter`` for a helper step).
+    """
+
+    id: str
+    title: str
+    family: str
+    job_types: list[str] = Field(default_factory=list)

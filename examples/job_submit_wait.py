@@ -1,4 +1,4 @@
-"""Submit a short job, wait for completion, and download the result artifact."""
+"""Submit a short job, wait for it, read its digest, and download the result."""
 
 from __future__ import annotations
 
@@ -28,6 +28,9 @@ def main() -> None:
     print("status", status.status, status.message)
 
     if status.status == "completed":
+        digest = client.jobs.digest(submitted.process_id)  # free summary
+        for stat in digest.summary:
+            print(stat.label, stat.value, stat.unit or "")
         artifact = client.jobs.result(submitted.process_id, save_path=".")
         print("saved", artifact.filename, "bytes=", len(artifact.content))
 

@@ -184,6 +184,8 @@ class _BaseHttp:
         idempotency_key: str | None = None,
         content_type: str | None = "application/json",
         prefer_bearer: bool = False,
+        authenticate: bool = True,
+        extra: dict[str, str] | None = None,
     ) -> dict[str, str]:
         """Build request headers for the next call.
 
@@ -196,6 +198,11 @@ class _BaseHttp:
         prefer_bearer : bool, optional
             When ``True`` and an access token is available, send Bearer auth
             only (needed for JWT-only routes such as API key management).
+        authenticate : bool, optional
+            When ``False``, send no API key or Bearer token (routes such as
+            upload links authenticate with their own header).
+        extra : dict of str to str or None, optional
+            Additional headers (e.g. ``X-Upload-Token``).
 
         Returns
         -------
@@ -207,6 +214,10 @@ class _BaseHttp:
             headers["Content-Type"] = content_type
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
+        if extra:
+            headers.update(extra)
+        if not authenticate:
+            return headers
 
         # Backend prefers X-Api-Key when both are present. Use Bearer-only when
         # prefer_bearer is set (API key management requires JWT).
@@ -390,10 +401,13 @@ class HttpClient(_BaseHttp):
         json: Any = None,
         data: Any = None,
         files: Any = None,
+        content: bytes | None = None,
         idempotency_key: str | None = None,
         content_type: str | None = "application/json",
         prefer_bearer: bool = False,
         expect_json: bool = True,
+        headers: dict[str, str] | None = None,
+        authenticate: bool = True,
     ) -> Any:
         """Send an HTTP request and return JSON or binary content.
 
@@ -412,6 +426,8 @@ class HttpClient(_BaseHttp):
         files : any, optional
             Multipart files (httpx ``files=``). Pass ``content_type=None`` so
             httpx sets the multipart boundary.
+        content : bytes or None, optional
+            Raw request body (e.g. a file sent with ``PUT``).
         idempotency_key : str or None, optional
             Optional ``Idempotency-Key`` header.
         content_type : str or None, optional
@@ -421,6 +437,10 @@ class HttpClient(_BaseHttp):
         expect_json : bool, optional
             When ``True``, parse and return JSON. When ``False``, return a
             :class:`BinaryResult`.
+        headers : dict of str to str or None, optional
+            Additional request headers.
+        authenticate : bool, optional
+            When ``False``, send no API key or Bearer token.
 
         Returns
         -------
@@ -439,10 +459,13 @@ class HttpClient(_BaseHttp):
             json=json,
             data=data,
             files=files,
+            content=content,
             headers=self._headers(
                 idempotency_key=idempotency_key,
                 content_type=content_type,
                 prefer_bearer=prefer_bearer,
+                authenticate=authenticate,
+                extra=headers,
             ),
         )
         self._raise_if_error(response)
@@ -595,10 +618,13 @@ class AsyncHttpClient(_BaseHttp):
         json: Any = None,
         data: Any = None,
         files: Any = None,
+        content: bytes | None = None,
         idempotency_key: str | None = None,
         content_type: str | None = "application/json",
         prefer_bearer: bool = False,
         expect_json: bool = True,
+        headers: dict[str, str] | None = None,
+        authenticate: bool = True,
     ) -> Any:
         """Send an async HTTP request and return JSON or binary content.
 
@@ -617,6 +643,8 @@ class AsyncHttpClient(_BaseHttp):
         files : any, optional
             Multipart files (httpx ``files=``). Pass ``content_type=None`` so
             httpx sets the multipart boundary.
+        content : bytes or None, optional
+            Raw request body (e.g. a file sent with ``PUT``).
         idempotency_key : str or None, optional
             Optional ``Idempotency-Key`` header.
         content_type : str or None, optional
@@ -626,6 +654,10 @@ class AsyncHttpClient(_BaseHttp):
         expect_json : bool, optional
             When ``True``, parse and return JSON. When ``False``, return a
             :class:`BinaryResult`.
+        headers : dict of str to str or None, optional
+            Additional request headers.
+        authenticate : bool, optional
+            When ``False``, send no API key or Bearer token.
 
         Returns
         -------
@@ -644,10 +676,13 @@ class AsyncHttpClient(_BaseHttp):
             json=json,
             data=data,
             files=files,
+            content=content,
             headers=self._headers(
                 idempotency_key=idempotency_key,
                 content_type=content_type,
                 prefer_bearer=prefer_bearer,
+                authenticate=authenticate,
+                extra=headers,
             ),
         )
         self._raise_if_error(response)

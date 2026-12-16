@@ -14,6 +14,8 @@ from cognichem_client.resources.events import AsyncEventsResource
 from cognichem_client.resources.inference import AsyncInferenceResource
 from cognichem_client.resources.jobs import AsyncJobsResource
 from cognichem_client.resources.lookup import AsyncLookupResource
+from cognichem_client.resources.models import AsyncModelsResource
+from cognichem_client.resources.molecules import AsyncMoleculesResource
 from cognichem_client.resources.reference import AsyncReferenceResource
 from cognichem_client.resources.usage import AsyncUsageResource
 from cognichem_client.resources.utils import AsyncUtilsResource
@@ -46,7 +48,7 @@ class AsyncCogniChem:
     jobs : AsyncJobsResource
         Long-running job submit/poll/result endpoints.
     inference : AsyncInferenceResource
-        Inference submit/poll/result and nested MPNN model routes.
+        Inference submit/poll/result (model metadata lives on ``models``).
     utils : AsyncUtilsResource
         Short-running utility endpoints.
     usage : AsyncUsageResource
@@ -62,7 +64,11 @@ class AsyncCogniChem:
         Wallet balance.
     lookup : AsyncLookupResource
         Science database lookups (PubChem, ChEMBL, Open Targets, UniProt,
-        RCSB PDB).
+        RCSB PDB, crystal databases, literature, AlphaFold DB).
+    models : AsyncModelsResource
+        Saved user models of every family, plus ``models.public``.
+    molecules : AsyncMoleculesResource
+        Structure drawings (SVG) and computed molecular properties.
     reference : AsyncReferenceResource
         Reference-KG literature search.
     chat : AsyncChatResource
@@ -107,6 +113,8 @@ class AsyncCogniChem:
         self.events = AsyncEventsResource(self._http)
         self.wallet = AsyncWalletResource(self._http)
         self.lookup = AsyncLookupResource(self._http)
+        self.models = AsyncModelsResource(self._http)
+        self.molecules = AsyncMoleculesResource(self._http)
         self.reference = AsyncReferenceResource(self._http)
         self.chat = AsyncChatResource(self._http)
 

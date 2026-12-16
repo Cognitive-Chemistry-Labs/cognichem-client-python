@@ -16,6 +16,7 @@ from cognichem_client.constants import (
 from cognichem_client.polling import await_for_terminal, wait_for_terminal
 from cognichem_client.types import (
     BinaryResult,
+    JobDigest,
     JobEstimateResponse,
     JobInfoResponse,
     JobSubmitMultipleResponse,
@@ -306,6 +307,28 @@ class JobsResource:
             "GET", ROUTES["jobs_status"], params={"process_id": process_id}
         )
         return ProcessStatus.model_validate(data)
+
+    def digest(self, process_id: str) -> JobDigest:
+        """Summarize a finished job's result without downloading it.
+
+        Free to call. Returns headline values, the top records of each result
+        table (ranked by the job's main score), the job's own recorded
+        verdict, and measured-accuracy records for the tool.
+
+        Parameters
+        ----------
+        process_id : str
+            Job process identifier.
+
+        Returns
+        -------
+        JobDigest
+            Headline values, top-record tables, notes, verdict, and evidence.
+        """
+        data = self._http.request(
+            "GET", ROUTES["jobs_digest"], params={"process_id": process_id}
+        )
+        return JobDigest.model_validate(data)
 
     def result(
         self,
@@ -726,6 +749,28 @@ class AsyncJobsResource:
             "GET", ROUTES["jobs_status"], params={"process_id": process_id}
         )
         return ProcessStatus.model_validate(data)
+
+    async def digest(self, process_id: str) -> JobDigest:
+        """Summarize a finished job's result without downloading it.
+
+        Free to call. Returns headline values, the top records of each result
+        table (ranked by the job's main score), the job's own recorded
+        verdict, and measured-accuracy records for the tool.
+
+        Parameters
+        ----------
+        process_id : str
+            Job process identifier.
+
+        Returns
+        -------
+        JobDigest
+            Headline values, top-record tables, notes, verdict, and evidence.
+        """
+        data = await self._http.request(
+            "GET", ROUTES["jobs_digest"], params={"process_id": process_id}
+        )
+        return JobDigest.model_validate(data)
 
     async def result(
         self,

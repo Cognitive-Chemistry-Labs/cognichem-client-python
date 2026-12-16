@@ -71,22 +71,26 @@ Create and manage keys in your [CogniChem account](https://cognichem.com). Colle
 
 | Resource | Methods |
 |----------|---------|
-| `client.jobs` | `submit`, `submit_many`, `estimate`, `wait`, `run`, `result`, `result_many`, `info`, `status`, `list` (paginated, filters), `cancel`, `delete` |
-| `client.workflows` | `validate`, `estimate`, `templates`, `template`, `node_ports` |
+| `client.jobs` | `submit`, `submit_many`, `estimate`, `wait`, `run`, `digest` (free result summary), `result`, `result_many`, `info`, `status`, `list` (paginated, filters), `cancel`, `delete` |
+| `client.workflows` | `validate`, `estimate`, `templates(family=)`, `template_index`, `template`, `node_ports` |
 | `client.workflows.runs` | `create`, `list`, `get`, `artifacts`, `resume`, `cancel`, `delete`, `wait`, `run` |
 | `client.workflows.definitions` | `create`, `list`, `get`, `update`, `delete`, `download`, `share`, `unshare`, `get_shared`, `fork_shared`, `versions`, `get_version`, `restore_version` |
-| `client.artifacts` | `list`, `usage`, `upload`, `get`, `download` (whole zip or one `record=`), `delete` |
+| `client.artifacts` | `list` (`q`, `source`, `sort` filters), `usage`, `upload`, `get`, `files`, `download` (whole zip, one `record=`, or one file `path=`), `download_link`, `pin`, `unpin`, `impact`, `delete`, `delete_many` |
+| `client.artifacts.upload_links` | `create`, `status`, `info`, `upload` (single-use links for someone without your key) |
 | `client.events` | `list`, `listen` (long-poll completion events for jobs and workflow runs) |
 | `client.wallet` | `balance` |
-| `client.lookup` | `pubchem`, `chembl`, `targets` (Open Targets), `uniprot`, `pdb`, `properties` |
+| `client.lookup` | `pubchem`, `chembl`, `targets` (Open Targets), `uniprot`, `pdb`, `properties`, `crystals` (COD, OQMD, Alexandria), `literature` (Europe PMC, OpenAlex, Crossref), `alphafold` |
+| `client.molecules` | `depict`, `depict_reactions`, `depict_explanation` (SVG), `describe` (computed properties) |
 | `client.reference` | `search`, `get`, `neighborhood` (literature / method papers) |
-| `client.chat` (JWT) | `estimate`, `stream`, `send`, `stop`, `spend_cap`, `continue_spend_cap`, plus `sessions.*` and `proposals.*` |
+| `client.chat` (JWT) | `estimate`, `estimate_new`, `stream`, `send`, `stop`, `spend_cap`, `set_spend_cap`, `continue_spend_cap`, plus `sessions.*` (incl. `fork`, `lineage`), `proposals.*` (incl. `revise`, `feedback`), `brief.*`, and `ledger.*` |
 | `client.inference` | `submit`, `submit_batch`, `wait`, `run`, `result`, `list`, `cancel`, `delete` |
-| `client.inference.models.mpnn` | `public()`, `user(name=None)`, `delete(name)` |
+| `client.models` | `list`, `get`, `update`, `delete`, `publish` (saved models of every family), plus `models.public.list`, `.get`, `.retire` |
 | `client.utils` | `submit`, `wait`, `run`, `result`, `list`, `cancel`, `delete` |
 | `client.usage` | `limits(month=None)` |
-| `client.auth` / `client.api_keys` | login, check, refresh, logout; list/create/get/update/rename/rotate/delete keys |
+| `client.auth` / `client.api_keys` | login, check, refresh, logout, legal, accept_legal; list/create/get/update/rename/rotate/delete keys (spend ceiling and monthly count caps) |
 | `client` | `health()`, `ready()` |
+
+`client.inference.models.mpnn` still works but is deprecated (it warns); use `client.models`.
 
 Async twin: `AsyncCogniChem` with the same method names (`await client.jobs.run(...)`, `async for event in client.chat.stream(...)`).
 
@@ -115,7 +119,19 @@ for item in client.workflows.runs.artifacts(run.id).items:
 
 `runs.wait` stops on `completed`, `failed`, `cancelled`, or `paused` (a paused run needs you to resume it). `runs.run` raises `ProcessFailedError` / `ProcessCancelledError` on failure.
 
-Job and run outputs are durable **artifacts**: `client.jobs.status(pid).result_artifact_id` points at one. Inspect the manifest with `client.artifacts.get(...)` and fetch single records with `download(..., record=...)` instead of whole zips. Bind artifacts into workflow params or job payloads with `artifact_ref(id, port)`.
+Job and run outputs are durable **artifacts**: `client.jobs.status(pid).result_artifact_id` points at one. Read `client.jobs.digest(pid)` first (free: headline values, top records, the job's verdict). Inspect the manifest with `client.artifacts.get(...)` and fetch single records with `download(..., record=...)` or single files with `download(..., path=...)` (list them with `files(...)`) instead of whole zips. Artifacts expire with your plan's retention unless you `pin` them. Bind artifacts into workflow params or job payloads with `artifact_ref(id, port)`.
+
+## Saved models
+
+```python
+for model in client.models.list(model_type="mpnn").models:
+    print(model.model_id, model.name, model.status)
+
+public = client.models.public.list(model_type="mpnn").models
+result = client.inference.run("mpnn", public[0].name, {"smiles": "CCO"})
+```
+
+Inference selects a model by `model_type` and `name`; scoring jobs (`model-score`, Thompson Sampling) take its `model_id`.
 
 ## Completion events
 
@@ -139,7 +155,7 @@ Each turn holds wallet funds at your tier's token rate and bills the metered tok
 
 ## Errors
 
-API failures raise subclasses of `CogniChemError` parsed from RFC 7807 problem details (`detail`, `title`, `status`, `type`, `request_id`, `retryability`, `errors`). `code` is the problem type slug (for example `missing-idempotency-key`, `insufficient-scope`, `spend-ceiling-exceeded`, `insufficient-wallet`, `session-spend-cap`, `estimate-changed`), and `body` holds any extra fields.
+API failures raise subclasses of `CogniChemError` parsed from RFC 7807 problem details (`detail`, `title`, `status`, `type`, `request_id`, `retryability`, `errors`, and, when the API gives them, `hint`, `help_url`, and `shortfall_usd`). `code` is the problem type slug (for example `missing-idempotency-key`, `insufficient-scope`, `spend-ceiling-exceeded`, `insufficient-wallet`, `session-spend-cap`, `estimate-changed`), and `body` holds any extra fields.
 
 | Status | Exception |
 |--------|-----------|
@@ -159,7 +175,7 @@ Polling helpers raise `PollTimeoutError`, `ProcessFailedError`, or `ProcessCance
 
 ## Examples
 
-See [`examples/`](examples/) for scripts covering utilities, inference, job submission, workflow templates, artifact records, science lookups, and the Assistant.
+See [`examples/`](examples/) for scripts covering utilities, inference, job submission and digests, workflow templates, artifact records, science lookups, saved models, and the Assistant.
 
 Live OpenAPI docs: [https://api.cognichem.com/docs](https://api.cognichem.com/docs)
 
@@ -173,8 +189,9 @@ ruff check src tests
 mypy
 pytest
 python scripts/sync_routes.py
-# refresh the ROUTE_MAP snapshot from a monorepo checkout:
-python scripts/sync_routes.py --backend-config ../cognichem/apps/back-end-api/src/core/config.py --write-snapshot
+# check against, then refresh the snapshots from, a monorepo checkout:
+python scripts/sync_routes.py --backend-config ../cognichem/apps/back-end-api/src/core/config.py --openapi ../cognichem/packages/api-spec/openapi.v1.json
+python scripts/sync_routes.py --backend-config ../cognichem/apps/back-end-api/src/core/config.py --openapi ../cognichem/packages/api-spec/openapi.v1.json --write-snapshot
 ```
 
 ## Migrating from 0.1.x

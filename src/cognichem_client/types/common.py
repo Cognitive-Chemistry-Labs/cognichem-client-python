@@ -62,6 +62,15 @@ class ApiKeyListItem(BaseModel):
     allow_structure_search : bool
         Whether the key may send SMILES to ChEMBL similarity / substructure
         search via ``/lookup/chembl``.
+    kind : str
+        ``api_key`` for a key, ``oauth`` for a connected app.
+    oauth_client_id : str or None
+        The connected app's OAuth ``client_id``; ``None`` for API keys.
+    inference_monthly_cap, utils_monthly_cap : int or None
+        Most predictions / utility calls this key may start per UTC month
+        (``None`` means no per-key cap).
+    inference_used, utils_used : int
+        Predictions / utility calls started with this key this UTC month.
     """
 
     id: str
@@ -76,6 +85,12 @@ class ApiKeyListItem(BaseModel):
     spend_ceiling_usd: float | None = None
     spend_accrued_usd: float | None = None
     allow_structure_search: bool = False
+    kind: str = "api_key"
+    oauth_client_id: str | None = None
+    inference_monthly_cap: int | None = None
+    inference_used: int = 0
+    utils_monthly_cap: int | None = None
+    utils_used: int = 0
 
 
 class ApiKeyListResponse(BaseModel):
@@ -172,6 +187,11 @@ class JobEstimateResponse(BaseModel):
         USD per second at ``tier`` and ``resource``.
     assumptions : dict
         Estimate basis (``validated`` is false for incomplete payloads).
+    billing_units : float
+        Units the rate is multiplied by (CPU cores for multi-core CPU jobs).
+    typical : dict or None
+        Typical runtime and cost quantiles from past runs (``runtime_sec``,
+        ``cost``, ``n``, ``source``, ``date_range``), when recorded.
     """
 
     cost: float
@@ -181,6 +201,8 @@ class JobEstimateResponse(BaseModel):
     expected_runtime_sec: float
     rate_per_sec: float
     assumptions: dict[str, Any] = Field(default_factory=dict)
+    billing_units: float = 1.0
+    typical: dict[str, Any] | None = None
 
 
 class JobListItem(BaseModel):
@@ -434,3 +456,209 @@ class ServerSentEvent(BaseModel):
 
     event: str
     data: Any = None
+
+
+class JobDigestStat(BaseModel):
+    """One headline value of a job digest.
+
+    Attributes
+    ----------
+    key, label : str
+        Stable key and display label.
+    value : any
+        The value (number, bool, string, or ``None``).
+    unit : str or None
+        Unit, when the value has one.
+    """
+
+    key: str
+    label: str
+    value: float | int | bool | str | None = None
+    unit: str | None = None
+
+
+class JobDigestColumn(BaseModel):
+    """A column of a digest table.
+
+    Attributes
+    ----------
+    key, label : str
+        Key in each row's ``values`` and display label.
+    unit : str or None
+        Unit, when the column has one.
+    """
+
+    key: str
+    label: str
+    unit: str | None = None
+
+
+class JobDigestRow(BaseModel):
+    """A row of a digest table.
+
+    Attributes
+    ----------
+    values : dict
+        Values by column key.
+    label, smiles, record_id : str or None
+        Row label, structure, and manifest record id.
+    port : str or None
+        Overrides the table's port for this row.
+    """
+
+    values: dict[str, Any] = Field(default_factory=dict)
+    label: str | None = None
+    smiles: str | None = None
+    record_id: str | None = None
+    port: str | None = None
+
+
+class JobDigestTable(BaseModel):
+    """Top rows of one result table, ranked by the job's main score.
+
+    Attributes
+    ----------
+    key, title : str
+        Table key and display title.
+    columns : list of JobDigestColumn
+        Columns in display order.
+    rows : list of JobDigestRow
+        At most 10 rows.
+    total : int
+        Rows before the 10-row cut.
+    rank_by : str or None
+        Column the rows are ranked by.
+    better : str or None
+        ``lower`` or ``higher``: which way ``rank_by`` is better.
+    port, port_kind, port_format : str or None
+        Manifest port the rows come from.
+    """
+
+    key: str
+    title: str
+    columns: list[JobDigestColumn] = Field(default_factory=list)
+    rows: list[JobDigestRow] = Field(default_factory=list)
+    total: int
+    rank_by: str | None = None
+    better: str | None = None
+    port: str | None = None
+    port_kind: str | None = None
+    port_format: str | None = None
+
+
+class JobDigestVerdict(BaseModel):
+    """The job's own recorded outcome.
+
+    Attributes
+    ----------
+    status : str
+        ``pass``, ``concern``, or ``fail``.
+    reason : str
+        What the job recorded, in one sentence.
+    basis : str
+        What was checked and what the verdict does not cover.
+    """
+
+    status: str
+    reason: str
+    basis: str
+
+
+class JobDigestEvidence(BaseModel):
+    """A measured-accuracy record for the job's tool.
+
+    Attributes
+    ----------
+    id, task : str
+        Record id and the task it measured.
+    kind : str
+        ``accuracy`` (against experiment) or ``verification`` (against
+        another code; not accuracy).
+    verdict : str
+        ``supports``, ``does_not_support``, or ``mixed``.
+    status : str
+        ``current``, or ``stale`` when the tool changed after the run.
+    basis, scope : str
+        Why the record has this verdict, and what it covers.
+    """
+
+    id: str
+    task: str
+    kind: str
+    verdict: str
+    status: str
+    basis: str
+    scope: str
+
+
+class JobDigest(BaseModel):
+    """Summary of a finished job's result, without downloading it.
+
+    Attributes
+    ----------
+    process_id, job_type, artifact_id : str
+        The job, its type, and its result artifact.
+    dedicated : bool
+        Whether the job type has its own summarizer (``False`` for the
+        generic per-port summary).
+    summary : list of JobDigestStat
+        Headline values.
+    tables : list of JobDigestTable
+        Top records per result table.
+    notes : list of str
+        Caveats and pointers.
+    verdict : JobDigestVerdict or None
+        The job's recorded outcome; ``None`` when its type records none.
+    evidence : list of JobDigestEvidence
+        Measured-accuracy records for the tool (at most 3).
+    log_tail : str or None
+        Last lines of a ``python-sandbox`` run's log.
+    """
+
+    process_id: str
+    job_type: str
+    artifact_id: str
+    dedicated: bool
+    summary: list[JobDigestStat] = Field(default_factory=list)
+    tables: list[JobDigestTable] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    verdict: JobDigestVerdict | None = None
+    evidence: list[JobDigestEvidence] = Field(default_factory=list)
+    log_tail: str | None = None
+
+
+class LegalDocumentVersion(BaseModel):
+    """A version of the Terms of Service or the privacy policy.
+
+    Attributes
+    ----------
+    document : str
+        ``terms`` or ``privacy``.
+    version : str
+        Version label shown at the top of the document.
+    """
+
+    document: str
+    version: str
+
+
+class LegalAcceptanceStatus(BaseModel):
+    """Which current Terms / privacy versions the user has accepted.
+
+    Attributes
+    ----------
+    accepted : bool
+        ``True`` when nothing is missing.
+    enforced : bool
+        Whether signed-in (JWT) requests are refused until the user accepts.
+        API-key requests are never gated.
+    required : list of LegalDocumentVersion
+        The current version of each document.
+    missing : list of LegalDocumentVersion
+        Current versions the user has not accepted yet.
+    """
+
+    accepted: bool
+    enforced: bool
+    required: list[LegalDocumentVersion] = Field(default_factory=list)
+    missing: list[LegalDocumentVersion] = Field(default_factory=list)

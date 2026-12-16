@@ -29,6 +29,7 @@ from cognichem_client.types import (
     WorkflowRunCancelResponse,
     WorkflowRunList,
     WorkflowTemplate,
+    WorkflowTemplateIndexEntry,
     WorkflowTemplateSummary,
     WorkflowValidation,
 )
@@ -872,17 +873,55 @@ class WorkflowsResource:
         )
         return WorkflowEstimate.model_validate(data)
 
-    def templates(self) -> list[WorkflowTemplateSummary]:
+    def templates(self, *, family: str | None = None) -> list[WorkflowTemplateSummary]:
         """List curated workflow templates in gallery order.
+
+        Parameters
+        ----------
+        family : str or None, optional
+            Keep only templates of this problem family (an unknown family is
+            a 400 whose ``detail`` names the known ones).
 
         Returns
         -------
         list of WorkflowTemplateSummary
             Template outlines (fetch a full spec with :meth:`template`).
         """
-        data = self._http.request("GET", ROUTES["workflows_templates"])
+        data = self._http.request(
+            "GET",
+            ROUTES["workflows_templates"],
+            params={"family": family} if family else None,
+        )
         return [
             WorkflowTemplateSummary.model_validate(item)
+            for item in data.get("templates", [])
+        ]
+
+    def template_index(
+        self, *, family: str | None = None
+    ) -> list[WorkflowTemplateIndexEntry]:
+        """List every curated template as one short line.
+
+        Same order and ``family`` filter as :meth:`templates`, without the
+        step and param outlines.
+
+        Parameters
+        ----------
+        family : str or None, optional
+            Keep only templates of this problem family.
+
+        Returns
+        -------
+        list of WorkflowTemplateIndexEntry
+            Id, title, family, and job types per template.
+        """
+        data = self._http.request(
+            "GET",
+            ROUTES["workflows_templates_index"],
+            params={"family": family} if family else None,
+        )
+        return [
+            WorkflowTemplateIndexEntry.model_validate(item)
             for item in data.get("templates", [])
         ]
 
@@ -1724,17 +1763,57 @@ class AsyncWorkflowsResource:
         )
         return WorkflowEstimate.model_validate(data)
 
-    async def templates(self) -> list[WorkflowTemplateSummary]:
+    async def templates(
+        self, *, family: str | None = None
+    ) -> list[WorkflowTemplateSummary]:
         """List curated workflow templates in gallery order.
+
+        Parameters
+        ----------
+        family : str or None, optional
+            Keep only templates of this problem family (an unknown family is
+            a 400 whose ``detail`` names the known ones).
 
         Returns
         -------
         list of WorkflowTemplateSummary
             Template outlines (fetch a full spec with :meth:`template`).
         """
-        data = await self._http.request("GET", ROUTES["workflows_templates"])
+        data = await self._http.request(
+            "GET",
+            ROUTES["workflows_templates"],
+            params={"family": family} if family else None,
+        )
         return [
             WorkflowTemplateSummary.model_validate(item)
+            for item in data.get("templates", [])
+        ]
+
+    async def template_index(
+        self, *, family: str | None = None
+    ) -> list[WorkflowTemplateIndexEntry]:
+        """List every curated template as one short line.
+
+        Same order and ``family`` filter as :meth:`templates`, without the
+        step and param outlines.
+
+        Parameters
+        ----------
+        family : str or None, optional
+            Keep only templates of this problem family.
+
+        Returns
+        -------
+        list of WorkflowTemplateIndexEntry
+            Id, title, family, and job types per template.
+        """
+        data = await self._http.request(
+            "GET",
+            ROUTES["workflows_templates_index"],
+            params={"family": family} if family else None,
+        )
+        return [
+            WorkflowTemplateIndexEntry.model_validate(item)
             for item in data.get("templates", [])
         ]
 

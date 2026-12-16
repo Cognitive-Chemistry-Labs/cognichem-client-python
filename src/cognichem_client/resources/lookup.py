@@ -21,6 +21,11 @@ TargetsOperation = Literal[
     "target_diseases", "disease_targets", "target_drugs", "disease_drugs"
 ]
 EntryOrSearch = Literal["entry", "search"]
+UniprotOperation = Literal["entry", "search", "sequence"]
+CrystalsOperation = Literal["formula", "elements", "record"]
+CrystalSource = Literal["cod", "oqmd", "alexandria"]
+LiteratureOperation = Literal["search", "doi"]
+LiteratureSource = Literal["europepmc", "openalex"]
 PropertyKey = Literal[
     "boiling_point",
     "melting_point",
@@ -67,6 +72,11 @@ def _body(operation: str, queries: Sequence[str], **options: Any) -> dict[str, A
 
 class LookupResource:
     """Synchronous science database lookups under ``/lookup``.
+
+    Covers PubChem, ChEMBL, Open Targets, UniProt, RCSB PDB, PubChem
+    properties, open crystal databases, literature (Europe PMC, OpenAlex,
+    Crossref), and AlphaFold DB. Some sources are switched on per deployment;
+    a source that is off returns an error row.
 
     Results carry source links and licenses; show ``attribution`` with any
     data you display. Names and ids are sent upstream; SMILES are sent only
@@ -117,6 +127,8 @@ class LookupResource:
         *,
         limit: int | None = None,
         threshold: int | None = None,
+        include_non_pchembl: bool = False,
+        standard_type: str | None = None,
     ) -> LookupResponse:
         """Query ChEMBL molecules, targets, activities, or structure search.
 
@@ -132,6 +144,12 @@ class LookupResource:
             Rows per query (1-25, default 10).
         threshold : int or None, optional
             ``similarity`` only: percent similarity (40-100, default 70).
+        include_non_pchembl : bool, optional
+            ``*_activities`` only: also list activities without a pChEMBL
+            value (by default only pChEMBL activities, ranked by it).
+        standard_type : str or None, optional
+            ``*_activities`` only: keep one measurement type, spelled as
+            ChEMBL does (``IC50``, ``Ki``, ``Inhibition``, …).
 
         Returns
         -------
@@ -141,7 +159,14 @@ class LookupResource:
         data = self._http.request(
             "POST",
             ROUTES["lookup_chembl"],
-            json=_body(operation, queries, limit=limit, threshold=threshold),
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                threshold=threshold,
+                include_non_pchembl=include_non_pchembl or None,
+                standard_type=standard_type,
+            ),
         )
         return LookupResponse.model_validate(data)
 
@@ -178,21 +203,26 @@ class LookupResource:
 
     def uniprot(
         self,
-        operation: EntryOrSearch,
+        operation: UniprotOperation,
         queries: Sequence[str],
         *,
         organism: str | None = None,
+        reviewed_only: bool = True,
     ) -> LookupResponse:
         """Fetch UniProt entries or search proteins.
 
         Parameters
         ----------
-        operation : {"entry", "search"}
-            ``entry`` for accessions, ``search`` for names / genes.
+        operation : {"entry", "search", "sequence"}
+            ``entry`` for accessions, ``search`` for names / genes,
+            ``sequence`` for accessions plus the sequence.
         queries : sequence of str
             Up to 20 accessions or search terms.
         organism : str or None, optional
             ``search`` only: organism name or NCBI taxon id (``9606`` = human).
+        reviewed_only : bool, optional
+            ``search`` only: list reviewed Swiss-Prot entries only (default);
+            ``False`` also lists unreviewed TrEMBL entries.
 
         Returns
         -------
@@ -202,7 +232,12 @@ class LookupResource:
         data = self._http.request(
             "POST",
             ROUTES["lookup_uniprot"],
-            json=_body(operation, queries, organism=organism),
+            json=_body(
+                operation,
+                queries,
+                organism=organism,
+                reviewed_only=None if reviewed_only else False,
+            ),
         )
         return LookupResponse.model_validate(data)
 
@@ -272,6 +307,111 @@ class LookupResource:
         )
         return LookupResponse.model_validate(data)
 
+    def crystals(
+        self,
+        operation: CrystalsOperation,
+        queries: Sequence[str],
+        *,
+        limit: int | None = None,
+        sources: Sequence[CrystalSource] | None = None,
+        space_group: int | None = None,
+    ) -> LookupResponse:
+        """Search open crystal databases (COD, OQMD, Alexandria) via OPTIMADE.
+
+        Parameters
+        ----------
+        operation : {"formula", "elements", "record"}
+            ``formula`` (e.g. ``NaCl``), ``elements`` (exactly these
+            elements, e.g. ``Ga N``), or ``record`` (``cod:<id>``,
+            ``oqmd:<id>``, ``alexandria:<id>``).
+        queries : sequence of str
+            Up to 5 formulas, element sets, or record ids.
+        limit : int or None, optional
+            Structures per query and source (default 3).
+        sources : sequence of str or None, optional
+            Databases to ask (default all; record ids ask only their own).
+        space_group : int or None, optional
+            Only this space group (1-230).
+
+        Returns
+        -------
+        LookupResponse
+            Measured cells (COD, CC0) and computed DFT properties (OQMD,
+            Alexandria), plus attribution.
+        """
+        data = self._http.request(
+            "POST",
+            ROUTES["lookup_crystals"],
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                sources=list(sources) if sources is not None else None,
+                space_group=space_group,
+            ),
+        )
+        return LookupResponse.model_validate(data)
+
+    def literature(
+        self,
+        operation: LiteratureOperation,
+        queries: Sequence[str],
+        *,
+        limit: int | None = None,
+        sources: Sequence[LiteratureSource] | None = None,
+    ) -> LookupResponse:
+        """Search papers (Europe PMC, OpenAlex) or check DOIs (Crossref).
+
+        Parameters
+        ----------
+        operation : {"search", "doi"}
+            ``search`` for free-text paper search; ``doi`` to check DOIs in
+            Crossref.
+        queries : sequence of str
+            ``search``: up to 3 searches (200 characters each); ``doi``: up
+            to 10 DOIs.
+        limit : int or None, optional
+            ``search`` only: papers per query and source (default 5).
+        sources : sequence of str or None, optional
+            ``search`` only: ``europepmc`` (default) and / or ``openalex``.
+
+        Returns
+        -------
+        LookupResponse
+            Papers or DOI records, plus attribution. Abstracts come back only
+            under licences that allow it.
+        """
+        data = self._http.request(
+            "POST",
+            ROUTES["lookup_literature"],
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                sources=list(sources) if sources is not None else None,
+            ),
+        )
+        return LookupResponse.model_validate(data)
+
+    def alphafold(self, queries: Sequence[str]) -> LookupResponse:
+        """Look up AlphaFold DB model confidence for UniProt accessions.
+
+        Parameters
+        ----------
+        queries : sequence of str
+            Up to 20 UniProt accessions (e.g. ``P00533``; not gene names).
+
+        Returns
+        -------
+        LookupResponse
+            Mean pLDDT, confidence-band shares, model version and date, and
+            links (CC BY 4.0), plus attribution.
+        """
+        data = self._http.request(
+            "POST", ROUTES["lookup_alphafold"], json=_body("entry", queries)
+        )
+        return LookupResponse.model_validate(data)
+
 
 class AsyncLookupResource:
     """Asynchronous science database lookups under ``/lookup``.
@@ -325,6 +465,8 @@ class AsyncLookupResource:
         *,
         limit: int | None = None,
         threshold: int | None = None,
+        include_non_pchembl: bool = False,
+        standard_type: str | None = None,
     ) -> LookupResponse:
         """Query ChEMBL molecules, targets, activities, or structure search.
 
@@ -340,6 +482,12 @@ class AsyncLookupResource:
             Rows per query (1-25, default 10).
         threshold : int or None, optional
             ``similarity`` only: percent similarity (40-100, default 70).
+        include_non_pchembl : bool, optional
+            ``*_activities`` only: also list activities without a pChEMBL
+            value (by default only pChEMBL activities, ranked by it).
+        standard_type : str or None, optional
+            ``*_activities`` only: keep one measurement type, spelled as
+            ChEMBL does (``IC50``, ``Ki``, ``Inhibition``, …).
 
         Returns
         -------
@@ -349,7 +497,14 @@ class AsyncLookupResource:
         data = await self._http.request(
             "POST",
             ROUTES["lookup_chembl"],
-            json=_body(operation, queries, limit=limit, threshold=threshold),
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                threshold=threshold,
+                include_non_pchembl=include_non_pchembl or None,
+                standard_type=standard_type,
+            ),
         )
         return LookupResponse.model_validate(data)
 
@@ -386,21 +541,26 @@ class AsyncLookupResource:
 
     async def uniprot(
         self,
-        operation: EntryOrSearch,
+        operation: UniprotOperation,
         queries: Sequence[str],
         *,
         organism: str | None = None,
+        reviewed_only: bool = True,
     ) -> LookupResponse:
         """Fetch UniProt entries or search proteins.
 
         Parameters
         ----------
-        operation : {"entry", "search"}
-            ``entry`` for accessions, ``search`` for names / genes.
+        operation : {"entry", "search", "sequence"}
+            ``entry`` for accessions, ``search`` for names / genes,
+            ``sequence`` for accessions plus the sequence.
         queries : sequence of str
             Up to 20 accessions or search terms.
         organism : str or None, optional
             ``search`` only: organism name or NCBI taxon id (``9606`` = human).
+        reviewed_only : bool, optional
+            ``search`` only: list reviewed Swiss-Prot entries only (default);
+            ``False`` also lists unreviewed TrEMBL entries.
 
         Returns
         -------
@@ -410,7 +570,12 @@ class AsyncLookupResource:
         data = await self._http.request(
             "POST",
             ROUTES["lookup_uniprot"],
-            json=_body(operation, queries, organism=organism),
+            json=_body(
+                operation,
+                queries,
+                organism=organism,
+                reviewed_only=None if reviewed_only else False,
+            ),
         )
         return LookupResponse.model_validate(data)
 
@@ -477,5 +642,110 @@ class AsyncLookupResource:
                 properties=list(properties) if properties is not None else None,
                 limit=limit,
             ),
+        )
+        return LookupResponse.model_validate(data)
+
+    async def crystals(
+        self,
+        operation: CrystalsOperation,
+        queries: Sequence[str],
+        *,
+        limit: int | None = None,
+        sources: Sequence[CrystalSource] | None = None,
+        space_group: int | None = None,
+    ) -> LookupResponse:
+        """Search open crystal databases (COD, OQMD, Alexandria) via OPTIMADE.
+
+        Parameters
+        ----------
+        operation : {"formula", "elements", "record"}
+            ``formula`` (e.g. ``NaCl``), ``elements`` (exactly these
+            elements, e.g. ``Ga N``), or ``record`` (``cod:<id>``,
+            ``oqmd:<id>``, ``alexandria:<id>``).
+        queries : sequence of str
+            Up to 5 formulas, element sets, or record ids.
+        limit : int or None, optional
+            Structures per query and source (default 3).
+        sources : sequence of str or None, optional
+            Databases to ask (default all; record ids ask only their own).
+        space_group : int or None, optional
+            Only this space group (1-230).
+
+        Returns
+        -------
+        LookupResponse
+            Measured cells (COD, CC0) and computed DFT properties (OQMD,
+            Alexandria), plus attribution.
+        """
+        data = await self._http.request(
+            "POST",
+            ROUTES["lookup_crystals"],
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                sources=list(sources) if sources is not None else None,
+                space_group=space_group,
+            ),
+        )
+        return LookupResponse.model_validate(data)
+
+    async def literature(
+        self,
+        operation: LiteratureOperation,
+        queries: Sequence[str],
+        *,
+        limit: int | None = None,
+        sources: Sequence[LiteratureSource] | None = None,
+    ) -> LookupResponse:
+        """Search papers (Europe PMC, OpenAlex) or check DOIs (Crossref).
+
+        Parameters
+        ----------
+        operation : {"search", "doi"}
+            ``search`` for free-text paper search; ``doi`` to check DOIs in
+            Crossref.
+        queries : sequence of str
+            ``search``: up to 3 searches (200 characters each); ``doi``: up
+            to 10 DOIs.
+        limit : int or None, optional
+            ``search`` only: papers per query and source (default 5).
+        sources : sequence of str or None, optional
+            ``search`` only: ``europepmc`` (default) and / or ``openalex``.
+
+        Returns
+        -------
+        LookupResponse
+            Papers or DOI records, plus attribution. Abstracts come back only
+            under licences that allow it.
+        """
+        data = await self._http.request(
+            "POST",
+            ROUTES["lookup_literature"],
+            json=_body(
+                operation,
+                queries,
+                limit=limit,
+                sources=list(sources) if sources is not None else None,
+            ),
+        )
+        return LookupResponse.model_validate(data)
+
+    async def alphafold(self, queries: Sequence[str]) -> LookupResponse:
+        """Look up AlphaFold DB model confidence for UniProt accessions.
+
+        Parameters
+        ----------
+        queries : sequence of str
+            Up to 20 UniProt accessions (e.g. ``P00533``; not gene names).
+
+        Returns
+        -------
+        LookupResponse
+            Mean pLDDT, confidence-band shares, model version and date, and
+            links (CC BY 4.0), plus attribution.
+        """
+        data = await self._http.request(
+            "POST", ROUTES["lookup_alphafold"], json=_body("entry", queries)
         )
         return LookupResponse.model_validate(data)
