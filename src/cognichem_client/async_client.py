@@ -30,14 +30,25 @@ class AsyncCogniChem:
     Parameters
     ----------
     api_key : str or None, optional
-        Raw API key secret sent as ``X-Api-Key``. Provide this and/or
-        ``access_token``.
+        Raw API key secret sent as ``X-Api-Key``.
     access_token : str or None, optional
-        JWT access token sent as ``Authorization: Bearer``.
+        JWT access token sent as ``Authorization: Bearer``. Required for
+        API key management routes when no API key should take precedence.
     base_url : str or None, optional
         API origin. Defaults to ``https://api.cognichem.com``.
     timeout : float, optional
         Default HTTP timeout in seconds.
+
+    Notes
+    -----
+    Both credentials are optional. ``AsyncCogniChem()`` sends no auth
+    header, so only the public routes work: ``auth.login_email`` and
+    ``auth.refresh`` (both store the returned access token on the client),
+    the upload-link calls ``artifacts.upload_links.info`` / ``upload`` (the
+    link's token is the credential), ``health`` and ``ready``. Other calls
+    raise :class:`~cognichem_client.errors.AuthenticationError` until you
+    sign in. When both are set, the API key is sent, except on JWT-only
+    routes (API key management, Assistant chat), which send the access token.
 
     Attributes
     ----------
@@ -129,6 +140,9 @@ class AsyncCogniChem:
     ) -> AsyncCogniChem:
         """Construct an async client from environment variables.
 
+        Unset or empty variables count as absent. With neither credential
+        set, the client starts signed out (see the class notes).
+
         Parameters
         ----------
         api_key_var : str, optional
@@ -144,11 +158,6 @@ class AsyncCogniChem:
         -------
         AsyncCogniChem
             Configured async client instance.
-
-        Raises
-        ------
-        ValueError
-            If neither API key nor access token is present in the environment.
         """
         return cls(
             api_key=os.environ.get(api_key_var) or None,

@@ -36,7 +36,8 @@ class AuthResource:
     ) -> TokenResponse:
         """Authenticate with email/password (OAuth2 password form).
 
-        When ``store_token`` is true, the access token is stored on the client
+        Needs no credentials, so it works on ``CogniChem()``. When
+        ``store_token`` is true, the access token is stored on the client
         so subsequent calls (e.g. API key management) can use Bearer auth.
 
         Parameters
@@ -79,6 +80,7 @@ class AuthResource:
         """Exchange a refresh token for a new access token.
 
         Sends the token in a JSON body (``POST /auth/refresh``), not the URL.
+        Needs no other credentials, so it works on ``CogniChem()``.
 
         Parameters
         ----------
@@ -186,6 +188,10 @@ class AsyncAuthResource:
     ) -> TokenResponse:
         """Authenticate with email/password (OAuth2 password form).
 
+        Needs no credentials, so it works on ``AsyncCogniChem()``. When
+        ``store_token`` is true, the access token is stored on the client
+        so subsequent calls (e.g. API key management) can use Bearer auth.
+
         Parameters
         ----------
         email : str
@@ -228,6 +234,7 @@ class AsyncAuthResource:
         """Exchange a refresh token for a new access token.
 
         Sends the token in a JSON body (``POST /auth/refresh``), not the URL.
+        Needs no other credentials, so it works on ``AsyncCogniChem()``.
 
         Parameters
         ----------

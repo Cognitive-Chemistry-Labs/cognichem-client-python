@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 — 2026-12-16
+
+### Fixed
+
+- `CogniChem()`, `AsyncCogniChem()` and `from_env()` with no credentials no longer raise `ValueError("Provide api_key or access_token")`. Every release from 1.0 to 1.2.0 raised it, so the calls that need no credentials could not run: the documented sign-in (`client = CogniChem()` then `client.auth.login_email(...)`), `auth.refresh`, and `artifacts.upload_links.info` / `upload` (made for someone without an API key). A client with no credentials now sends no `X-Api-Key` or `Authorization` header. Those calls work, `login_email` and `refresh` store the access token so later calls send `Authorization: Bearer`, and other calls raise `AuthenticationError` (the API's 401).
+
+Header precedence is unchanged: the API key is sent when set, except on JWT-only routes (API key management, Assistant chat), which send the access token. Code that caught the constructor's `ValueError` to detect missing credentials now gets `AuthenticationError` from the first call that needs them.
+
 ## 1.2.0 — 2026-12-16
 
 Catches up with `/api/v1` as of 2026-12-16: the client now calls every current operation in the OpenAPI spec (137) and none of the 4 deprecated ones. Additive, except where noted under **Changed**.
