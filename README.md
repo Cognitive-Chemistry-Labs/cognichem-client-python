@@ -55,7 +55,22 @@ if status.status == "completed":
 | Mode | How |
 |------|-----|
 | **API key** (recommended for scripts) | `CogniChem(api_key=...)` → `X-Api-Key` header |
-| **JWT** (API key management, Assistant chat) | `client.auth.login_email(email, password)` or `CogniChem(access_token=...)` |
+| **JWT** (API key management, Assistant chat) | `CogniChem(access_token=...)`, or sign in with `client.auth.login_email(email, password)` → `Authorization: Bearer` header |
+| **None** (sign-in, token refresh, upload links) | `CogniChem()` → no auth header |
+
+Sign in on a client with no credentials:
+
+```python
+client = CogniChem()
+tokens = client.auth.login_email("you@example.com", "your-password")  # stores the access token
+client.api_keys.list()  # sent with Authorization: Bearer
+
+# Later, swap the saved refresh token for a new access token:
+client = CogniChem()
+client.auth.refresh(tokens.refresh_token)  # stores the new access token
+```
+
+A client with no credentials (`CogniChem()`, or `from_env()` with neither variable set) sends no auth header. Sign-in, token refresh, the upload-link calls (`artifacts.upload_links.info` / `upload`, where the link's token is the credential), `health()` and `ready()` work; other calls raise `AuthenticationError` (401) until you sign in. Releases before 1.2.1 raise `ValueError` when built without a credential. When both an API key and an access token are set, the API key is sent, except on JWT-only routes, which send the token.
 
 API keys carry `read` and/or `write` scopes. Submitting jobs, workflow runs, or uploads needs `write`. API-key mutations must send an `Idempotency-Key`; the client generates one per call unless you pass `idempotency_key=` (pass your own to make retries safe).
 

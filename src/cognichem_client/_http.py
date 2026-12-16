@@ -139,10 +139,14 @@ class _BaseHttp:
     timeout : float, optional
         Default request timeout in seconds.
 
-    Raises
-    ------
-    ValueError
-        If neither ``api_key`` nor ``access_token`` is provided.
+    Notes
+    -----
+    Both credentials are optional. Without either, requests carry no
+    ``X-Api-Key`` or ``Authorization`` header: public routes (email login,
+    token refresh, upload links) work, and authenticated routes fail with
+    :class:`~cognichem_client.errors.AuthenticationError` (HTTP 401) until
+    a credential is set with :meth:`use_api_key` or :meth:`use_access_token`
+    (``auth.login_email`` and ``auth.refresh`` set the token for you).
     """
 
     def __init__(
@@ -153,7 +157,7 @@ class _BaseHttp:
         access_token: str | None = None,
         timeout: float = DEFAULT_HTTP_TIMEOUT,
     ) -> None:
-        """Validate credentials and store transport settings.
+        """Store credentials and transport settings.
 
         Parameters
         ----------
@@ -165,14 +169,7 @@ class _BaseHttp:
             JWT access token.
         timeout : float, optional
             Default request timeout in seconds.
-
-        Raises
-        ------
-        ValueError
-            If neither ``api_key`` nor ``access_token`` is provided.
         """
-        if not api_key and not access_token:
-            raise ValueError("Provide api_key or access_token")
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.access_token = access_token
@@ -220,7 +217,8 @@ class _BaseHttp:
             return headers
 
         # Backend prefers X-Api-Key when both are present. Use Bearer-only when
-        # prefer_bearer is set (API key management requires JWT).
+        # prefer_bearer is set (API key management requires JWT). With neither
+        # credential set, send no auth header and let the API answer 401.
         if prefer_bearer and self.access_token:
             headers["Authorization"] = f"Bearer {self.access_token}"
         elif self.api_key:
